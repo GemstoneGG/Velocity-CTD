@@ -1690,7 +1690,7 @@ public class ConnectedPlayer implements MinecraftConnectionAssociation, Player, 
         final InetSocketAddress target = resultedAddress;
         server.getClusterPlayerService().onPlayerTransfer(this).thenRunAsync(() -> {
           storeAppliedPacks();
-          connection.write(new TransferPacket(target.getHostName(), target.getPort()));
+          connection.write(new TransferPacket(target.getHostString(), target.getPort()));
         }, connection.eventLoop());
       }
     });
