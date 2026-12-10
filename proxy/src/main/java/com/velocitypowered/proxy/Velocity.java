@@ -21,6 +21,7 @@ import com.velocityctd.proxy.util.VersionChecker;
 import com.velocitypowered.proxy.util.VelocityProperties;
 import io.netty.util.ResourceLeakDetector;
 import io.netty.util.ResourceLeakDetector.Level;
+import io.papermc.pearl.console.log4j.ConsoleShutdown;
 import java.text.DecimalFormat;
 import java.util.concurrent.TimeUnit;
 import org.apache.logging.log4j.LogManager;
@@ -40,6 +41,9 @@ public class Velocity {
   static {
     System.setProperty("java.util.logging.manager", "org.apache.logging.log4j.jul.LogManager");
     LOGGER = LogManager.getLogger(Velocity.class);
+    // The proxy's shutdown stops logging and restores the terminal, instead of Log4j's and JLine's
+    // own shutdown hooks.
+    ConsoleShutdown.disableDefaultHooks();
 
     // We use BufferedImage for favicons, and on macOS this puts the Java application in the dock.
     // How inconvenient. Force AWT to work with its head chopped off.
@@ -92,7 +96,7 @@ public class Velocity {
 
     server.getConsoleCommandSource().start();
 
-    // If we don't have a console available (because SimpleTerminalConsole returned), then we still
+    // If we don't have a console available (because its input ended), then we still
     // need to wait, otherwise the JVM will reap us as no non-daemon threads will be active once the
     // main thread exits.
     server.awaitProxyShutdown();

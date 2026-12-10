@@ -26,6 +26,9 @@ import com.velocitypowered.api.permission.PermissionProvider;
 import com.velocitypowered.api.permission.Tristate;
 import com.velocitypowered.api.proxy.ConsoleCommandSource;
 import com.velocitypowered.proxy.VelocityServer;
+import io.papermc.pearl.console.ConsoleKeys;
+import io.papermc.pearl.console.PearlConsole;
+import io.papermc.pearl.console.log4j.PearlConsoleAppender;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
@@ -37,7 +40,6 @@ import net.kyori.adventure.pointer.PointersSupplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.logger.slf4j.ComponentLogger;
-import net.minecrell.terminalconsole.SimpleTerminalConsole;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -56,7 +58,7 @@ import org.jline.reader.LineReaderBuilder;
  * of messages from plugins.
  */
 @SuppressWarnings("UnstableApiUsage")
-public final class VelocityConsole extends SimpleTerminalConsole implements ConsoleCommandSource {
+public final class VelocityConsole implements ConsoleCommandSource {
 
   /**
    * The default {@link PermissionResolver} to use when no other resolver is provided
@@ -69,6 +71,7 @@ public final class VelocityConsole extends SimpleTerminalConsole implements Cons
   private static final ComponentLogger COMPONENT_LOGGER = ComponentLogger.logger(VelocityConsole.class);
 
   private final VelocityServer server;
+  private volatile @Nullable PearlConsole console;
 
   /**
    * The permission resolver applied to the console. Defaults to {@link PermissionResolver#ALWAYS_TRUE}.
@@ -132,9 +135,39 @@ public final class VelocityConsole extends SimpleTerminalConsole implements Cons
     }
   }
 
-  @Override
-  protected LineReader buildReader(LineReaderBuilder builder) {
-    return super.buildReader(builder
+  /**
+   * Prints log output to the console, then reads commands until the proxy shuts down.
+   */
+  public void start() {
+    final PearlConsole console = PearlConsole.builder()
+        .logger(COMPONENT_LOGGER)
+        .commands(this::processInput)
+        .terminal(terminal -> terminal
+            .reader(this::buildReader)
+            .onInterrupt(line -> {
+              if (line.isEmpty()) {
+                this.server.shutdown(true);
+              }
+            })
+            .onEndOfFile(() -> this.server.shutdown(true)))
+        .build();
+    this.console = console;
+    PearlConsoleAppender.attach(console);
+    console.run();
+  }
+
+  /**
+   * Erases the prompt and stops running commands, before the proxy's shutdown log.
+   */
+  public void stopping() {
+    final @Nullable PearlConsole console = this.console;
+    if (console != null) {
+      console.stopping();
+    }
+  }
+
+  private LineReader buildReader(LineReaderBuilder builder) {
+    final LineReader lineReader = builder
         .appName("Velocity-CTD")
         .variable(LineReader.HISTORY_FILE, Path.of(".console_history"))
         // Explicitly disable mouse support on the builder
@@ -151,16 +184,19 @@ public final class VelocityConsole extends SimpleTerminalConsole implements Cons
             LOGGER.error("An error occurred while trying to perform tab completion.", e);
           }
         })
-    );
+        .build();
+    ConsoleKeys.bindKeypad(lineReader);
+    return lineReader;
   }
 
-  @Override
-  protected boolean isRunning() {
-    return !this.server.isShutdown();
+  private void processInput(String input) {
+    String command = input.trim();
+    if (!command.isEmpty()) {
+      runCommand(command);
+    }
   }
 
-  @Override
-  protected void runCommand(String command) {
+  private void runCommand(String command) {
     try {
       if (!this.server.getCommandManager().executeAsync(this, command).join()) {
         sendMessage(Component.translatable("velocity.command.command-does-not-exist",
@@ -173,11 +209,6 @@ public final class VelocityConsole extends SimpleTerminalConsole implements Cons
     } catch (Exception e) {
       LOGGER.error("An error occurred while running this command.", e);
     }
-  }
-
-  @Override
-  protected void shutdown() {
-    this.server.shutdown(true);
   }
 
   @Override
