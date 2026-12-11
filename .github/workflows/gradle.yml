@@ -12,9 +12,15 @@ on:
 env:
   RELEASE_BRANCH: refs/heads/dev/4.0.0
 
+# Release runs read the highest build tag, so two at once would pick the same number
+concurrency:
+  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+
 jobs:
   build:
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     steps:
     - name: Checkout Repository
       uses: actions/checkout@v7
@@ -22,14 +28,14 @@ jobs:
         persist-credentials: false
         fetch-depth: 0
 
-    - name: Set up Gradle
-      uses: gradle/actions/setup-gradle@v6
-
-    - name: Set up JDK 21
+    - name: Set up JDK 25
       uses: actions/setup-java@v6
       with:
-        java-version: 21
+        java-version: 25
         distribution: 'zulu'
+
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@v6
 
     - name: Generate Release Tag
       if: github.ref == env.RELEASE_BRANCH
@@ -65,7 +71,7 @@ jobs:
     - name: Build with Gradle
       env:
         BUILD_NUMBER: ${{ steps.release_tag.outputs.build_nr }}
-      run: ./gradlew build
+      run: ./gradlew build --stacktrace
 
     - name: Rename Velocity-CTD Fat Jar
       if: github.ref == env.RELEASE_BRANCH
