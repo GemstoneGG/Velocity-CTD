@@ -1081,7 +1081,7 @@ public class ConnectedPlayer implements MinecraftConnectionAssociation, Player, 
       result = Notify.create(friendlyReason);
     }
     KickedFromServerEvent originalEvent = new KickedFromServerEvent(this, rs, kickReason,
-        !kickedFromCurrent, result);
+        friendlyReason, !kickedFromCurrent, result);
     handleKickEvent(originalEvent, friendlyReason, kickedFromCurrent);
   }
 

@@ -17,11 +17,10 @@
 
 package com.velocitypowered.proxy.util;
 
-import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.benmanes.caffeine.cache.LoadingCache;
 import java.text.MessageFormat;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
@@ -29,6 +28,7 @@ import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.translation.Translator;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.VisibleForTesting;
 
 /**
  * Matches a player's locale to the "closest" Velocity locale, for message localization.
@@ -36,16 +36,18 @@ import org.jetbrains.annotations.Nullable;
 public class ClosestLocaleTranslator implements Translator {
 
   private final Translator delegate;
+  private final Set<Locale> known;
   private final Map<String, Locale> byLanguage;
-  private final LoadingCache<Locale, Locale> closest;
 
+  /**
+   * Creates a translator that asks the delegate in the closest known locale.
+   *
+   * @param delegate translator holding the messages
+   */
   public ClosestLocaleTranslator(Translator delegate) {
     this.delegate = delegate;
+    this.known = ConcurrentHashMap.newKeySet();
     this.byLanguage = new ConcurrentHashMap<>();
-    this.closest = Caffeine.newBuilder().build(sublocale -> {
-      String tag = sublocale.getLanguage();
-      return byLanguage.getOrDefault(tag, sublocale);
-    });
   }
 
   /**
@@ -54,7 +56,8 @@ public class ClosestLocaleTranslator implements Translator {
    * @param locale locale to register
    */
   public void registerKnown(Locale locale) {
-    if (locale.getLanguage().equals(Locale.of("zh").getLanguage())) {
+    this.known.add(locale);
+    if (locale.getLanguage().equals(Locale.CHINESE.getLanguage())) {
       return;
     }
 
@@ -82,7 +85,17 @@ public class ClosestLocaleTranslator implements Translator {
     return delegate.translate(component, lookupClosest(locale));
   }
 
-  private Locale lookupClosest(Locale locale) {
-    return closest.get(locale);
+  /**
+   * Finds the closest known locale.
+   *
+   * @param locale locale to look up
+   * @return closest known locale
+   */
+  @VisibleForTesting
+  Locale lookupClosest(Locale locale) {
+    if (this.known.contains(locale)) {
+      return locale;
+    }
+    return this.byLanguage.getOrDefault(locale.getLanguage(), locale);
   }
 }
