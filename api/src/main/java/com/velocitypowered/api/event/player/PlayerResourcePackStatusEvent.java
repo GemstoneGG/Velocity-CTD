@@ -37,7 +37,7 @@ public class PlayerResourcePackStatusEvent {
    * @deprecated Use {@link PlayerResourcePackStatusEvent#PlayerResourcePackStatusEvent
    *             (Player, UUID, Status, ResourcePackInfo)} instead.
    */
-  @Deprecated
+  @Deprecated(forRemoval = true)
   public PlayerResourcePackStatusEvent(Player player, Status status) {
     this(player, null, status, null);
   }
@@ -48,7 +48,7 @@ public class PlayerResourcePackStatusEvent {
    * @deprecated Use {@link PlayerResourcePackStatusEvent#PlayerResourcePackStatusEvent
    *             (Player, UUID, Status, ResourcePackInfo)} instead.
    */
-  @Deprecated
+  @Deprecated(forRemoval = true)
   public PlayerResourcePackStatusEvent(Player player, Status status, ResourcePackInfo packInfo) {
     this(player, null, status, packInfo);
   }
