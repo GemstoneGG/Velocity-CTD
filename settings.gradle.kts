@@ -27,7 +27,6 @@ rootProject.name = "velocity-ctd"
 
 sequenceOf(
     "api",
-    "native",
     "proxy",
     "bootstrap",
 ).forEach {

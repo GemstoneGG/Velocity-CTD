@@ -116,9 +116,9 @@ tasks {
 
 dependencies {
     implementation(project(":velocity-api"))
-    implementation(project(":velocity-native"))
     implementation(project(":velocity-permission-integration-spi"))
 
+    implementation(libs.crumple)
     implementation(libs.bundles.log4j)
     implementation(libs.kyori.ansi)
     implementation(libs.netty.codec)

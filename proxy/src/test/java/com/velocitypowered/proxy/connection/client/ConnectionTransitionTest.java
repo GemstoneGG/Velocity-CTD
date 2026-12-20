@@ -36,6 +36,7 @@ import com.velocitypowered.api.plugin.PluginContainer;
 import com.velocitypowered.api.proxy.InboundConnection;
 import com.velocitypowered.api.proxy.server.ServerInfo;
 import com.velocitypowered.api.util.GameProfile;
+import com.velocitypowered.proxy.CrumpleTestSupport;
 import com.velocitypowered.proxy.VelocityServer;
 import com.velocitypowered.proxy.config.VelocityConfiguration;
 import com.velocitypowered.proxy.connection.MinecraftConnection;
@@ -80,6 +81,7 @@ import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -87,6 +89,11 @@ import org.mockito.Mockito;
 class ConnectionTransitionTest {
 
   private static final ProtocolVersion VERSION = ProtocolVersion.MINECRAFT_1_21_4;
+
+  @BeforeAll
+  static void setUpCrumple() {
+    CrumpleTestSupport.load();
+  }
 
   private static void set(Class<?> type, Object target, String name,
       Object value) throws Exception {

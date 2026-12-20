@@ -24,6 +24,7 @@ import com.velocitypowered.proxy.protocol.MinecraftPacket;
 import java.time.Instant;
 import java.util.BitSet;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import net.kyori.adventure.text.Component;
@@ -168,15 +169,23 @@ public class ChatQueue implements AutoCloseable {
     });
   }
 
-  private <T extends MinecraftPacket> CompletableFuture<Void> writePacket(T packet, MinecraftConnection smc) {
+  private CompletableFuture<Void> writePacket(@Nullable MinecraftPacket packet, MinecraftConnection smc) {
+    // Proxy-handled commands and cancelled messages have no packet to forward.
+    if (packet == null) {
+      return CompletableFuture.completedFuture(null);
+    }
     // Netty sends a channel's writes in the order they are issued on its event loop, so the next
     // packet only needs this one issued. Waiting for the flush held every queued chat message and
     // command behind a backend that was slow to read.
-    return CompletableFuture.runAsync(() -> {
-      if (!closed && !smc.isClosed()) {
-        smc.write(packet);
-      }
-    }, smc.eventLoop());
+    try {
+      return CompletableFuture.runAsync(() -> {
+        if (!closed && !smc.isClosed()) {
+          smc.write(packet);
+        }
+      }, smc.eventLoop());
+    } catch (RejectedExecutionException e) {
+      return CompletableFuture.failedFuture(e);
+    }
   }
 
   @Override
