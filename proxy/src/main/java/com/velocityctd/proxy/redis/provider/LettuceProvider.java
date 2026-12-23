@@ -17,6 +17,8 @@
 
 package com.velocityctd.proxy.redis.provider;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.common.base.Preconditions;
 import com.google.gson.Gson;
 import com.velocityctd.proxy.redis.depot.Depot;
@@ -28,15 +30,21 @@ import com.velocityctd.proxy.redis.transaction.Transaction;
 import com.velocityctd.proxy.redis.transaction.TransactionHandler;
 import com.velocitypowered.api.scheduler.Scheduler;
 import com.velocitypowered.proxy.config.VelocityConfiguration;
+import io.lettuce.core.ClientOptions;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
 import io.lettuce.core.SetArgs;
+import io.lettuce.core.SocketOptions;
+import io.lettuce.core.SocketOptions.TcpUserTimeoutOptions;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.api.sync.RedisCommands;
 import io.lettuce.core.pubsub.RedisPubSubAdapter;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
 import io.lettuce.core.pubsub.api.async.RedisPubSubAsyncCommands;
 import io.lettuce.core.pubsub.api.sync.RedisPubSubCommands;
+import io.lettuce.core.resource.EpollProvider;
+import io.lettuce.core.resource.IOUringProvider;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.UUID;
@@ -79,6 +87,16 @@ public final class LettuceProvider extends AbstractRedisProvider {
   private static final String DEPOT_TEMPLATE = "%s:%s:depot:%s";
 
   /**
+   * How long sent data may stay unacknowledged before reconnecting; Linux waits about 15 minutes by default.
+   */
+  static final Duration TCP_USER_TIMEOUT = Duration.ofSeconds(30);
+
+  /**
+   * How long received packet IDs are remembered; must outlast the 60 second command timeout.
+   */
+  private static final Duration RECEIVED_PACKET_RETENTION = Duration.ofMinutes(2);
+
+  /**
    * The underlying Lettuce {@link RedisClient} used to establish Redis connections.
    */
   private final RedisClient client;
@@ -87,6 +105,13 @@ public final class LettuceProvider extends AbstractRedisProvider {
    * The Redis Pub/Sub channel name used for all Velocity Redis communication.
    */
   private final String channel;
+
+  /**
+   * The IDs of recently received packets, since Lettuce resends unanswered publishes after a reconnect.
+   */
+  private final Cache<UUID, Boolean> receivedPackets = Caffeine.newBuilder()
+      .expireAfterWrite(RECEIVED_PACKET_RETENTION)
+      .build();
 
   /**
    * The asynchronous Redis Pub/Sub command API used to publish packets and manage subscriptions.
@@ -132,6 +157,26 @@ public final class LettuceProvider extends AbstractRedisProvider {
                     Objects.requireNonNullElse(config.getPassword(), ""))
             .withSsl(config.isUseSsl())
             .build());
+    this.client.setOptions(createClientOptions());
+  }
+
+  /**
+   * Creates the client options, with a TCP user timeout where the transport supports it.
+   */
+  static ClientOptions createClientOptions() {
+    ClientOptions.Builder options = ClientOptions.builder();
+
+    // Lettuce fails to connect if the timeout is enabled without one of these transports.
+    if (EpollProvider.isAvailable() || IOUringProvider.isAvailable()) {
+      options.socketOptions(SocketOptions.builder()
+          .tcpUserTimeout(TcpUserTimeoutOptions.builder()
+              .enable()
+              .tcpUserTimeout(TCP_USER_TIMEOUT)
+              .build())
+          .build());
+    }
+
+    return options.build();
   }
 
   /**
@@ -167,22 +212,7 @@ public final class LettuceProvider extends AbstractRedisProvider {
           return;
         }
 
-        DataPacket dataPacket = packetSerializer.deserialize(message);
-        if (dataPacket == null) {
-          LOGGER.warn("Received a null packet from channel '{}', ignoring", channel);
-          return;
-        }
-
-        if (dataPacket.isOneWay()) {
-          handleOneWay(dataPacket);
-          return;
-        }
-
-        if (!dataPacket.isReply()) {
-          handleTransactionRequest(dataPacket);
-        } else {
-          handleTransactionReply(dataPacket);
-        }
+        handleMessage(message);
       }
     });
 
@@ -286,6 +316,36 @@ public final class LettuceProvider extends AbstractRedisProvider {
   @Override
   public boolean isConnected() {
     return this.publisher != null && this.publisher.getStatefulConnection().isOpen();
+  }
+
+  /**
+   * Handles a serialized {@link DataPacket}, ignoring it if it was already received.
+   */
+  void handleMessage(@NotNull String message) {
+    DataPacket dataPacket = packetSerializer.deserialize(message);
+    if (dataPacket == null) {
+      LOGGER.warn("Received a null packet from channel '{}', ignoring", this.channel);
+      return;
+    }
+
+    // Claimed atomically before handling, so a packet is never handled twice.
+    UUID packetId = dataPacket.getId();
+    if (packetId != null && this.receivedPackets.asMap().putIfAbsent(packetId, Boolean.TRUE) != null) {
+      LOGGER.debug("Ignoring packet '{}' of type '{}', it was already received", packetId,
+          dataPacket.getPayloadType());
+      return;
+    }
+
+    if (dataPacket.isOneWay()) {
+      handleOneWay(dataPacket);
+      return;
+    }
+
+    if (!dataPacket.isReply()) {
+      handleTransactionRequest(dataPacket);
+    } else {
+      handleTransactionReply(dataPacket);
+    }
   }
 
   /**
