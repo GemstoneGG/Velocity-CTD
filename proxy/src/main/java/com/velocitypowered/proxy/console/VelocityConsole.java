@@ -172,6 +172,7 @@ public final class VelocityConsole implements ConsoleCommandSource {
         .variable(LineReader.HISTORY_FILE, Path.of(".console_history"))
         // Explicitly disable mouse support on the builder
         .option(LineReader.Option.MOUSE, false)
+        .option(LineReader.Option.DISABLE_EVENT_EXPANSION, true) // keep !! and backslashes
         .completer((reader, parsedLine, list) -> {
           try {
             List<String> offers = this.server.getCommandManager()
