@@ -87,7 +87,7 @@ public final class ProxyQueryEvent {
   public enum QueryType {
     /**
      * Basic query asks only a subset of information, such as hostname, game type (hardcoded to
-     * <pre>MINECRAFT</pre>), map, current players, max players, proxy port and proxy hostname.
+     * {@code MINECRAFT}), map, current players, max players, proxy port and proxy hostname.
      */
     BASIC,
 
