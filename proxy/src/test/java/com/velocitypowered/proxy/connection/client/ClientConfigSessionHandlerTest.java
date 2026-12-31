@@ -77,6 +77,7 @@ class ClientConfigSessionHandlerTest {
     MinecraftConnection backend = mock(MinecraftConnection.class);
     when(player.getConnectionInFlightOrConnectedServer()).thenReturn(inFlight);
     when(inFlight.getConnection()).thenReturn(backend);
+    when(backend.getState()).thenReturn(StateRegistry.CONFIG);
 
     ServerboundCustomClickActionPacket pkt = makePacket();
     assertTrue(handler.handle(pkt));
@@ -90,6 +91,7 @@ class ClientConfigSessionHandlerTest {
     MinecraftConnection backend = mock(MinecraftConnection.class);
     when(player.getConnectionInFlightOrConnectedServer()).thenReturn(connected);
     when(connected.getConnection()).thenReturn(backend);
+    when(backend.getState()).thenReturn(StateRegistry.CONFIG);
 
     ServerboundCustomClickActionPacket pkt = makePacket();
     assertTrue(handler.handle(pkt));
